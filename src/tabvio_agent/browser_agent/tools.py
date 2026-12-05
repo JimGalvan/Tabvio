@@ -275,12 +275,16 @@ def build_browser_tools(
     async def fill_credential(step: CredentialFillStep) -> None:
         if not credential_provider:
             raise RuntimeError("Credential storage is not configured")
-        secret = await credential_provider.resolve(step.credential_id, browser.current_hostname)
-        value = getattr(secret, step.field)
-        if not value:
-            raise ValueError(f"The selected credential has no saved {step.field} field")
-        await browser.fill(step.element_index, value)
-        del secret, value
+
+        async def read_value(hostname: str) -> str:
+            secret = await credential_provider.resolve(step.credential_id, hostname)
+            value = getattr(secret, step.field)
+            del secret
+            if not value:
+                raise ValueError(f"The selected credential has no saved {step.field} field")
+            return value
+
+        await browser.fill_credential(step.element_index, browser.current_hostname, read_value)
 
     async def request_mfa_code(step: MfaCodeStep, runtime: ToolRuntime[AgentContext]) -> str:
         request = sensitive_inputs.begin(

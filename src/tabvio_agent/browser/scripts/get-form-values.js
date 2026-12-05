@@ -1,11 +1,13 @@
-(() => {
+((sensitiveControls) => {
   const SKIPPED_TYPES = ['hidden', 'submit', 'button', 'reset', 'image', 'file'];
+  const sensitive = new Set(sensitiveControls || []);
   // Kept in step with scan-page.js: a private value is never handed to the agent.
   const PRIVATE_INPUT_TYPES = ['password', 'email', 'tel'];
   const PRIVATE_FIELD_WORDS =
     /(^|[^a-z])(card|cvv|cvc|csc|ssn|sin|iban|swift|routing|account|passcode|pin|secret|token)([^a-z]|$)/i;
 
   function isPrivate(control) {
+    if (sensitive.has(control)) return true;
     if (control.dataset.tabvioSensitive) return true;
     if (PRIVATE_INPUT_TYPES.includes(control.type)) return true;
 
@@ -68,4 +70,4 @@
     fields.push({label: labelOf(control), value: value});
   }
   return fields;
-})()
+})

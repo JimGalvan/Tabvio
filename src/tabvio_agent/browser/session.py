@@ -1,19 +1,23 @@
 import asyncio
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from functools import cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from playwright.async_api import BrowserContext, Page
+from playwright.async_api import BrowserContext, ElementHandle, Page
 from playwright.async_api import Frame as PlaywrightFrame
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from tabvio_agent.browser.browser_manager import BrowserManager
 from tabvio_agent.browser.browser_utils import (
+    evaluate_handle_with_timeout,
     evaluate_with_timeout,
     get_js_script,
+    normalize_host,
     normalize_key,
+    url_origin,
 )
 from tabvio_agent.browser.constants import (
     FRAME_QUALITY,
@@ -33,6 +37,11 @@ from tabvio_agent.browser.target_registry import TargetRegistry
 
 logger = logging.getLogger(__name__)
 
+MASK_FIELD_SCRIPT = """field => {
+    field.dataset.tabvioSensitive = 'true';
+    field.style.setProperty('-webkit-text-security', 'disc', 'important');
+}"""
+
 
 class BrowserSession:
 
@@ -49,6 +58,7 @@ class BrowserSession:
         self._elements: list[Element] = []
         self._tabs: TargetRegistry[Page] = TargetRegistry("tab")
         self._iframes: TargetRegistry[PlaywrightFrame] = TargetRegistry("frame")
+        self._sensitive_controls: list[tuple[PlaywrightFrame, ElementHandle]] = []
         self._payment_detector = PaymentDetector()
         self._payment_detection_result = PaymentDetectionResult()
 
@@ -228,8 +238,9 @@ class BrowserSession:
                     "domcontentloaded", timeout=LOAD_TIMEOUT_MS
                 )
                 await active_iframe.wait_for_load_state("load", timeout=LOAD_TIMEOUT_MS)
+                sensitive_controls = await self._sensitive_controls_in(active_iframe)
                 return await evaluate_with_timeout(
-                    active_iframe, self._get_script("scan-page.js")
+                    active_iframe, self._get_script("scan-page.js"), sensitive_controls
                 )
             except Exception as exception:
                 if attempt == final_attempt:
@@ -327,13 +338,31 @@ class BrowserSession:
 
     async def get_form_values(self) -> list[str]:
         """What the visible form controls hold now, as `Label: value` lines."""
+        frame = self._active_frame()
+        sensitive_controls = await self._sensitive_controls_in(frame)
         fields = await evaluate_with_timeout(
-            self._active_frame(), self._get_script("get-form-values.js")
+            frame, self._get_script("get-form-values.js"), sensitive_controls
         )
         lines = []
         for field in fields:
             lines.append(self._describe_form_field(field))
         return lines
+
+    async def _sensitive_controls_in(self, frame: PlaywrightFrame) -> list[ElementHandle]:
+        kept = []
+        found = []
+        for control_frame, control in self._sensitive_controls:
+            if control_frame.is_detached():
+                continue
+            try:
+                await evaluate_with_timeout(control, "field => field.isConnected")
+            except Exception:
+                continue
+            kept.append((control_frame, control))
+            if control_frame is frame:
+                found.append(control)
+        self._sensitive_controls = kept
+        return found
 
     async def scroll(self, amount: float) -> str:
         position = await evaluate_with_timeout(
@@ -395,6 +424,67 @@ class BrowserSession:
         await page.keyboard.press("Control+A")
         await page.keyboard.insert_text(value)
         return f"Filled {self._describe_element(element_index)}"
+
+    async def fill_credential(
+            self,
+            element_index: int,
+            target_host: str,
+            read_value: Callable[[str], Awaitable[str]],
+    ) -> str:
+        element = self.get_stored_element(element_index)
+        if element is None:
+            raise ValueError(f"Element [{element_index}] is not available")
+
+        frame = self._active_frame()
+        self._require_credential_frame(frame, target_host)
+        control = await self._find_credential_control(frame, element)
+        self._sensitive_controls.append((frame, control))
+
+        await self._click_element(element_index)
+        focused = await evaluate_with_timeout(control, self._get_script("check-credential-focus.js"))
+        if not focused:
+            raise RuntimeError(
+                f"Element [{element_index}] did not take focus, so the saved credential was not typed"
+            )
+        await evaluate_with_timeout(control, MASK_FIELD_SCRIPT)
+
+        hostname = self._require_credential_frame(frame, target_host)
+        value = await read_value(hostname)
+        try:
+            await self.page.keyboard.press("Control+A")
+            await self.page.keyboard.insert_text(value)
+        except Exception:
+            raise RuntimeError("The browser could not type the saved credential") from None
+        finally:
+            del value
+        return f"Filled {self._describe_element(element_index)} with a saved credential"
+
+    def _require_credential_frame(self, frame: PlaywrightFrame, target_host: str) -> str:
+        target_host = normalize_host(target_host)
+        page_origin = url_origin(self.page.url)
+        if page_origin is None or page_origin[1] != target_host:
+            raise PermissionError(f"Saved credentials can only be typed on {target_host}")
+
+        current = frame
+        while current is not None:
+            if current.is_detached():
+                raise RuntimeError("The selected frame is no longer on the page")
+            if url_origin(current.url) != page_origin:
+                raise PermissionError(
+                    f"Saved credentials cannot be typed into a frame from an origin other than {target_host}"
+                )
+            current = current.parent_frame
+        return page_origin[1]
+
+    async def _find_credential_control(self, frame: PlaywrightFrame, element: Element) -> ElementHandle:
+        handle = await evaluate_handle_with_timeout(
+            frame, self._get_script("find-credential-field.js"), {"x": element.cx, "y": element.cy},
+        )
+        control = handle.as_element()
+        if control is None:
+            await handle.dispose()
+            raise ValueError(f"Element [{element.index}] is not an input or textarea on screen")
+        return control
 
     async def type_text(self, element_index: int, value: str) -> str:
         """Enter a value key by key, for pages that only react to real keystrokes."""
@@ -536,4 +626,5 @@ class BrowserSession:
 
         self._reset_page_state()
         self._tabs.reset()
+        self._sensitive_controls = []
         self._payment_detection_result = PaymentDetectionResult()
