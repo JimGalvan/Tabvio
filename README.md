@@ -53,7 +53,7 @@ The model provider reads its API key from its usual environment variable: `OPENA
 
 ## Credentials
 
-Implement the async `CredentialProvider` protocol: `list_selected()` returns a tuple of `CredentialMetadata`, and `resolve(credential_id, domain)` returns a `CredentialSecret` after checking access to the domain. Pass it as `credential_provider` with the selected UUIDs in `selected_credential_ids` when constructing `BrowserAgentSession`. Secrets are filled into the page directly and never reach the model.
+Implement the async `CredentialProvider` protocol: `list_selected()` returns a list of `CredentialMetadata`, and `resolve(credential_id, domain)` returns a `CredentialSecret` after checking access to the domain. Pass it as `credential_provider` with the selected UUIDs in `selected_credential_ids` when constructing `BrowserAgentSession`. Secrets are filled into the page directly and never reach the model.
 
 ## Development
 

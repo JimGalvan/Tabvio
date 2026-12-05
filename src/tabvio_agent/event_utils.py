@@ -16,14 +16,14 @@ class EventUtils:
         if "expires_at" in values and isinstance(values["expires_at"], str):
             values["expires_at"] = datetime.fromisoformat(values["expires_at"])
         if "payment_signals" in values:
-            values["payment_signals"] = tuple(values["payment_signals"])
+            values["payment_signals"] = list(values["payment_signals"])
         if "fields" in values:
-            values["fields"] = tuple(values["fields"])
+            values["fields"] = list(values["fields"])
         if "todos" in values:
             todos = []
             for todo in values["todos"]:
                 todos.append(Todo(**todo))
-            values["todos"] = tuple(todos)
+            values["todos"] = todos
         for event_class in get_args(AgentEvent):
             for event_field in fields(event_class):
                 if event_field.name == "event_type" and event_field.default == event_type:

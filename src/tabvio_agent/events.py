@@ -15,7 +15,7 @@ class AgentMessageDeltaEvent:
 @dataclass(frozen=True)
 class InputRequiredEvent:
     question: str
-    payment_signals: tuple[str, ...] | None = None
+    payment_signals: list[str] | None = None
     event_type: Literal["input.required"] = field(default="input.required", init=False)
 
 
@@ -74,7 +74,7 @@ class BrowserActionCompletedEvent:
     target: str
     value: str = ""
     reason: str = ""
-    fields: tuple[str, ...] = ()
+    fields: list[str] = field(default_factory=list)
     event_type: Literal["browser.action.completed"] = field(default="browser.action.completed", init=False)
 
 
@@ -108,7 +108,7 @@ class BrowserObservationEvent:
 
 @dataclass(frozen=True)
 class TaskTodosEvent:
-    todos: tuple[Todo, ...]
+    todos: list[Todo]
     event_type: Literal["task.todos"] = field(default="task.todos", init=False)
 
 

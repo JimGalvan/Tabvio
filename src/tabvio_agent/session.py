@@ -48,7 +48,7 @@ class BrowserAgentSession:
             settings: AgentSettings,
             *,
             credential_provider: CredentialProvider | None = None,
-            selected_credential_ids: tuple[UUID, ...] = (),
+            selected_credential_ids: list[UUID] | None = None,
     ) -> None:
         if settings.max_runtime_seconds <= 0:
             raise ValueError("max_runtime_seconds must be greater than 0")
@@ -65,7 +65,7 @@ class BrowserAgentSession:
         )
         self._sensitive_inputs = SensitiveInputChannel()
         if credential_provider:
-            credential_provider = SelectedCredentialProvider(credential_provider, selected_credential_ids)
+            credential_provider = SelectedCredentialProvider(credential_provider, selected_credential_ids or [])
         agent = build_browser_agent(
             self._browser, self._sensitive_inputs, settings, credential_provider=credential_provider,
         )

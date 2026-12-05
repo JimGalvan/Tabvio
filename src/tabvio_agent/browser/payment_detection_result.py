@@ -8,16 +8,16 @@ from tabvio_agent.browser.models import PaymentSignal
 
 
 class PaymentDetectionResult:
-    def __init__(self, url: str = "", signals: tuple[PaymentSignal, ...] = ()) -> None:
+    def __init__(self, url: str = "", signals: list[PaymentSignal] | None = None) -> None:
         self._url = url
-        self._signals = signals
+        self._signals = signals or []
 
     @property
     def url(self) -> str:
         return self._url
 
     @property
-    def signals(self) -> tuple[PaymentSignal, ...]:
+    def signals(self) -> list[PaymentSignal]:
         return self._signals
 
     @property

@@ -39,13 +39,13 @@ class SessionConstructionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_async_provider_is_scoped_to_selected_credentials(self):
         selected_id, unselected_id = uuid4(), uuid4()
-        selected = CredentialMetadata(selected_id, "Selected", ("example.com",), "hint", False)
-        unselected = CredentialMetadata(unselected_id, "Unselected", ("example.com",), "hint", False)
+        selected = CredentialMetadata(selected_id, "Selected", ["example.com"], "hint", False)
+        unselected = CredentialMetadata(unselected_id, "Unselected", ["example.com"], "hint", False)
         secret = CredentialSecret(password="secret")
-        provider = Mock(list_selected=AsyncMock(return_value=(selected, unselected)), resolve=AsyncMock(return_value=secret))
-        BrowserAgentSession(AgentSettings(), credential_provider=provider, selected_credential_ids=(selected_id,))
+        provider = Mock(list_selected=AsyncMock(return_value=[selected, unselected]), resolve=AsyncMock(return_value=secret))
+        BrowserAgentSession(AgentSettings(), credential_provider=provider, selected_credential_ids=[selected_id])
         scoped = self.agent.call_args.kwargs["credential_provider"]
-        self.assertEqual(await scoped.list_selected(), (selected,))
+        self.assertEqual(await scoped.list_selected(), [selected])
         self.assertIs(await scoped.resolve(selected_id, "example.com"), secret)
         provider.resolve.assert_awaited_once_with(selected_id, "example.com")
         with self.assertRaisesRegex(ValueError, "not selected"):
@@ -54,11 +54,11 @@ class SessionConstructionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_empty_selection_does_not_expose_provider_credentials(self):
         credential_id = uuid4()
-        metadata = CredentialMetadata(credential_id, "Saved", ("example.com",), "hint", False)
-        provider = Mock(list_selected=AsyncMock(return_value=(metadata,)), resolve=AsyncMock())
+        metadata = CredentialMetadata(credential_id, "Saved", ["example.com"], "hint", False)
+        provider = Mock(list_selected=AsyncMock(return_value=[metadata]), resolve=AsyncMock())
         BrowserAgentSession(AgentSettings(), credential_provider=provider)
         scoped = self.agent.call_args.kwargs["credential_provider"]
-        self.assertEqual(await scoped.list_selected(), ())
+        self.assertEqual(await scoped.list_selected(), [])
         with self.assertRaises(ValueError):
             await scoped.resolve(credential_id, "example.com")
         provider.resolve.assert_not_awaited()

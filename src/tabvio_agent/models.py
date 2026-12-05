@@ -25,11 +25,11 @@ class VerificationMethod(StrEnum):
 class CredentialMetadata:
     id: UUID
     name: str
-    allowed_domains: tuple[str, ...]
+    allowed_domains: list[str]
     login_hint: str
     is_default: bool
-    available_fields: tuple[CredentialField, ...] = ("login", "password")
-    preferred_verification: tuple[str, ...] = ()
+    available_fields: list[CredentialField] = field(default_factory=lambda: ["login", "password"])
+    preferred_verification: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

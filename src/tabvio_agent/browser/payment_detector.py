@@ -48,4 +48,4 @@ class PaymentDetector:
                 if signal not in signals:
                     signals.append(signal)
 
-        return PaymentDetectionResult(url=page.url, signals=tuple(signals))
+        return PaymentDetectionResult(url=page.url, signals=signals)
